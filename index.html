@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfaf7"><meta name="description" content="Демонстрационный подбор техники для съёмки интервью. Готовый комплект или самостоятельный каталог."><title>Смена — техника для съёмки</title><link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="preload" href="assets/hero2.webp" as="image"><link rel="preload" href="assets/sony.webp" as="image"><link rel="preload" href="assets/prime.webp" as="image"><link rel="preload" href="assets/rode.webp" as="image"><link rel="stylesheet" href="style.css"></head>
+<body data-mode="welcome">
+<a class="skip" href="#main">К содержанию</a>
+<header class="mast"><div class="wrap nav"><a class="brand" href="./"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><span>СМЕНА</span></a><span class="subbrand">Прокат съёмочной техники</span><span class="demo">Демонстрация</span><a href="#kit" id="navKit" class="nav-kit" hidden>Мой набор <b id="navCount">0</b></a></div></header>
+<main id="main">
+ <section class="intro wrap" aria-labelledby="headline">
+  <div class="intro-copy">
+   <p class="kicker">Прокат камер, света и звука</p>
+   <h1 id="headline">Техника<br>для съёмки</h1>
+   <p class="lead">Соберите всё для интервью одним нажатием или выберите каждую модель сами.</p>
+   <div class="intro-actions"><button class="button primary" id="starter" type="button">Выбрать готовый комплект</button><button class="button quiet" id="manualStart" type="button">Выбрать самому</button></div>
+   <p class="clarity">Это демо. Цены и календарь условные. Ничего не бронируется.</p>
+  </div>
+  <div class="hero-gear">
+   <figure class="hero-image"><img src="assets/hero2.webp" alt="Съёмка интервью с оператором и монитором" width="800" height="471" fetchpriority="high"><figcaption>Фото съёмочной площадки</figcaption></figure>
+   <div class="hero-kit"><div><p class="kicker">ГОТОВЫЙ НАБОР</p><h2>Интервью</h2><p class="small">5 основных позиций · часть на фото</p></div><div class="hero-kit-price"><strong>4 500 ₽</strong><span>пример на завтра, 10–18</span></div></div>
+   <div class="hero-samples" aria-label="Пример техники из комплекта"><figure><img src="assets/sony.webp" alt="Sony α7 III" width="1000" height="851"><figcaption>Камера</figcaption></figure><figure><img src="assets/prime.webp" alt="Sony FE 50 мм F1.8" width="667" height="1000"><figcaption>Объектив</figcaption></figure><figure><img src="assets/rode.webp" alt="RØDE Wireless GO II" width="800" height="533"><figcaption>Звук</figcaption></figure><figure class="sample-light"><img src="assets/set.webp" alt="Пример расстановки света" width="800" height="535"><figcaption>Свет</figcaption></figure></div>
+  </div>
+ </section>
+ <section id="workbench" class="workbench wrap" hidden aria-labelledby="workTitle">
+  <header class="work-head"><div><p class="kicker" id="workLabel">Ваш набор</p><h2 id="workTitle">Интервью</h2><p id="workLead">Проверьте даты и скачайте список.</p></div><div class="mode-switch" role="group" aria-label="Режим подбора"><button id="simpleMode" type="button" aria-pressed="true">Готовый набор</button><button id="manualMode" type="button" aria-pressed="false">Свой набор</button></div></header>
+  <div class="period" aria-labelledby="periodTitle">
+   <details id="periodEdit"><summary class="period-summary-button"><span><b id="periodTitle">Когда нужна техника?</b><strong id="periodShort">Завтра, 10:00–18:00</strong><span id="duration">1 сутки</span></span><span class="period-edit-label">Изменить даты</span></summary>
+   <div class="period-body"><div class="period-grid">
+    <fieldset class="time-block"><legend>Получение</legend><label><span class="sr-only">Дата получения</span><input id="sd" type="date"></label><label><span class="sr-only">Время получения</span><input id="st" type="time"></label><output id="sdText" class="time-display" for="sd st"></output></fieldset>
+    <fieldset class="time-block"><legend>Возврат</legend><label><span class="sr-only">Дата возврата</span><input id="ed" type="date"></label><label><span class="sr-only">Время возврата</span><input id="et" type="time"></label><output id="edText" class="time-display" for="ed et"></output></fieldset>
+    </div><div class="period-foot"><span>Местное время · по начатым 24 часам, до 7 суток.</span><button id="tomorrow" type="button" class="text-button">Завтра, 10–18</button><button id="datesDone" class="button secondary" type="button">Готово</button></div></div></details>
+   <p class="error-text" id="periodError" role="status" hidden></p>
+  </div>
+  <div id="workspace" class="workspace">
+   <section id="catalog" class="catalog" aria-labelledby="catalogTitle" hidden>
+    <div class="catalog-head"><div><h2 id="catalogTitle">Каталог техники</h2><p>Выбирайте по одному предмету каждого типа.</p></div><label class="search"><span class="sr-only">Поиск по названию</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="8.3" cy="8.3" r="5.5" stroke="currentColor" stroke-width="1.8"/><path d="m12.5 12.5 4 4" stroke="currentColor" stroke-width="1.8"/></svg><input id="search" type="search" placeholder="Поиск по модели"></label></div>
+    <div class="filters" id="filters" aria-label="Категории"></div>
+    <div class="catalog-meta"><p id="count" aria-live="polite"></p><label class="check"><input id="onlyAvailable" type="checkbox"> Только доступное</label></div>
+    <div class="product-grid" id="productGrid"></div>
+   </section>
+   <section id="kit" class="kit" aria-labelledby="kitTitle">
+    <div class="kit-main"><header class="kit-head"><div><h2 id="kitTitle">Состав комплекта</h2><p id="progressLabel">0 из 5 основных позиций</p></div><button id="clearKit" class="text-button" type="button" hidden>Очистить</button></header>
+    <div id="clearBox" class="clear-box" hidden><p>Убрать все позиции? Даты останутся.</p><button id="clearConfirm" type="button" class="button secondary">Очистить список</button><button id="clearCancel" type="button" class="text-button">Отмена</button></div>
+    <div class="kit-progress" hidden><div class="progress-track" aria-hidden="true"><span id="progress"></span></div></div>
+    <p id="starterNote" class="starter-note" hidden></p><p class="sr-only" aria-live="polite" id="live"></p><div id="kitRows"></div>
+    <button id="editKit" class="button secondary edit-kit" type="button">Изменить состав</button></div>
+    <section id="kitTotal" class="kit-total" aria-label="Итог комплекта"><p class="kicker">ОРИЕНТИР ЗА ПЕРИОД</p><strong id="total">0 ₽</strong><p id="kitSummary"></p><p id="kitTotalStatus" class="total-warning" hidden></p><button id="download" class="button primary" type="button" disabled>Скачать комплект</button><button id="copyKit" class="text-button" type="button" disabled>Копировать список</button><p class="kit-note" id="storage">Список остаётся в этом браузере. Ничего не отправляется.</p><p class="kit-status" id="saveStatus" role="status"></p><textarea id="copyFallback" rows="5" readonly hidden aria-label="Текст комплекта для ручного копирования"></textarea></section>
+   </section>
+  </div>
+ </section>
+ <section class="help wrap"><details><summary>Как работает демонстрация</summary><p>Проверяются условные записи календаря на 30 дней и крепления объективов E/RF. Для реальной съёмки дополнительно согласуйте аккумуляторы, карты, кабели, питание и крепления с прокатом. Фото общих конструкций подписаны как примеры. Это не склад действующей компании.</p><p><a href="credits.html">Фотографии и лицензии</a> · <a href="about.html">О проекте</a></p></details></section>
+</main>
+<footer class="foot"><div class="wrap"><strong>СМЕНА / Fookix</strong><span>Самостоятельный концепт сервиса · без приёма заявок и оплаты</span></div></footer>
+<a class="mobile-cart" href="#kit" id="mobileCart" aria-label="Мой комплект" hidden><span>Мой набор · <b id="mobileCount">0</b><small id="mobileAlert" class="mobile-alert" hidden></small></span><strong id="mobileTotal">0 ₽</strong></a>
+<noscript><div class="wrap noscript">Для выбора периода и комплекта включите JavaScript. Это демонстрация, не онлайн-прокат.</div></noscript>
+<script src="model.js" defer></script><script src="app.js" defer></script>
+</body></html>
