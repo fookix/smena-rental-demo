@@ -30,6 +30,7 @@
     return +d;
   }
   function validate(period,now=new Date()) {
+    period=period||{};
     const start=instant(period.sd,period.st),end=instant(period.ed,period.et);
     if(!Number.isFinite(start)||!Number.isFinite(end))return {valid:false,message:"Укажите обе даты и время."};
     if(end<=start)return {valid:false,message:"Возврат должен быть позже получения."};
@@ -80,6 +81,33 @@
       .map(p=>({p,available:availability(p,validated,bookings),compatible:compatible(p,kit)}))
       .sort((a,b)=>Number(b.available.ok&&b.compatible)-Number(a.available.ok&&a.compatible)||Number(b.compatible)-Number(a.compatible)||a.p.price-b.p.price);
   }
-  const api={products,slots,index,starter,dayString,shift,defaultPeriod,instant,validate,fixtures,availability,compatible,cleanKit,analyze,alternatives};
+  // Resolve one complete, internally coherent interview preset for the requested period.
+  // Do not inherit any user draft choices; the confirmation step below owns that decision.
+  function resolvePreset(period,now=new Date(),bookings=fixtures(now)) {
+    const v=validate(period,now),kit={...starter};
+    const available=id=>v.valid&&availability(index[id],v,bookings).ok;
+    if(v.valid){
+      const pairs=[["sony","zoomlens"],["sony","prime"],["canon","canlens"]];
+      const pair=pairs.find(([c,l])=>available(c)&&available(l));
+      if(pair){kit.camera=pair[0];kit.lens=pair[1];}
+      // A recorder is a valid standalone sound option; RGB accent lights are not a key light.
+      if(!available(kit.sound)&&available("zoom"))kit.sound="zoom";
+    }
+    const replacements=slots.flatMap(s=>starter[s.id]&&starter[s.id]!==kit[s.id]?[
+      {slot:s,from:index[starter[s.id]],to:index[kit[s.id]]}]:[]);
+    return {kit,analysis:analyze(kit,period,now,bookings),replacements};
+  }
+  function sameKit(left,right) {
+    left=cleanKit(left);right=cleanKit(right);
+    return slots.every(s=>left[s.id]===right[s.id]);
+  }
+  function planPreset(current,period,now=new Date(),bookings=fixtures(now)){
+    const had=cleanKit(current),preset=resolvePreset(period,now,bookings);
+    const changes=slots.flatMap(s=>had[s.id]===preset.kit[s.id]?[]:[{
+      slot:s,from:index[had[s.id]]||null,to:index[preset.kit[s.id]]||null
+    }]);
+    return {...preset,changes,needsConsent:Object.keys(had).length>0&&changes.length>0};
+  }
+  const api={products,slots,index,starter,resolvePreset,sameKit,planPreset,dayString,shift,defaultPeriod,instant,validate,fixtures,availability,compatible,cleanKit,analyze,alternatives};
   if(typeof module==="object"&&module.exports)module.exports=api;else root.Smena=api;
 })(globalThis);

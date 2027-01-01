@@ -7,8 +7,10 @@
  const motion=()=>!matchMedia("(prefers-reduced-motion: reduce)").matches;
  const fmtD=d=>new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short"}).format(d);
  const fmtTime=d=>new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(d);
- const dayWord=n=>n===1?"сутки":"суток";
- const now=new Date(),bookings=M.fixtures(now);
+ const durationText=n=>n+" сут.";
+ const perDayText=n=>n===1?"одни сутки":n+" суток";
+ let now=new Date(),bookings=M.fixtures(now);
+ const refreshClock=()=>{const t=new Date();if(M.dayString(t)!==M.dayString(now)){bookings=M.fixtures(t);for(const k of ["sd","ed"]){$("#"+k).min=M.dayString(t);$("#"+k).max=M.dayString(M.shift(t,k==="sd"?29:30))}}now=t;return t;};
  const dock=$("#mobileCart");
  function reserveDockSpace(){
    if(!document.documentElement||typeof dock.getBoundingClientRect!=="function"||!Number.isFinite(window.innerHeight))return;
@@ -18,8 +20,14 @@
  }
  if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(reserveDockSpace);ro.observe(dock)}
  if(typeof window.addEventListener==="function")window.addEventListener("resize",reserveDockSpace);
- let storageOK=true,kit={},period=M.defaultPeriod(now),category="all",term="",only=false,openDetails=new Set(),expanded=new Set(),clearPending=false,mode="welcome",starterNote="";
- try{const old=JSON.parse(localStorage.getItem(storageKey)||"null");if(old){kit=M.cleanKit(old.kit);if(M.validate(old.period||{},now).valid)period=old.period;if(Object.keys(kit).length)mode=old.mode==="manual"?"manual":"guide"}}catch{storageOK=false}
+ let storageOK=true,kit={},period=M.defaultPeriod(now),category="all",term="",only=false,openDetails=new Set(),expanded=new Set(),clearPending=false,mode="welcome",starterNote="",catalogOpen=false,pendingPreset=null,presetReturnFocus=null,lastRenderedValid=null;
+ try{const old=JSON.parse(localStorage.getItem(storageKey)||"null");if(old){
+   kit=M.cleanKit(old.kit);
+   if(old.period&&dateFields.every(k=>typeof old.period[k]==="string"))period={...old.period};
+   if(old.mode==="manual"||Object.keys(kit).length)mode=old.mode==="manual"?"manual":"guide";
+ }}catch{storageOK=false}
+ const initialPlan=M.resolvePreset(period,now,bookings);
+ if(mode==="guide"&&!M.sameKit(kit,initialPlan.kit))mode="manual";
  const setPeriod=p=>{period={...p};for(const k of dateFields)$("#"+k).value=period[k];};
  function save(){
    try{localStorage.setItem(storageKey,JSON.stringify({kit:M.cleanKit(kit),period,mode}));storageOK=true;}catch{storageOK=false}
@@ -27,7 +35,7 @@
  }
  for(const k of ["sd","ed"]){$("#"+k).min=M.dayString(now);$("#"+k).max=M.dayString(M.shift(now,k==="sd"?29:30))}
  setPeriod(period);
- const view=()=>M.analyze(kit,period,new Date(),bookings);
+ const view=()=>M.analyze(kit,period,refreshClock(),bookings);
  const kitImages=new Map(),catalogImages=new Map();
  if(typeof Image==="function"){for(const p of M.products){const src="assets/"+p.file+".webp",img=new Image(64,60);img.alt="";img.src=src;kitImages.set(src,img)}}
  function markup(box,html,pool){if(typeof box.querySelectorAll!=="function"){box.innerHTML=html;return}
@@ -43,7 +51,33 @@
  function announce(msg){$("#live").textContent=msg}
  function show(id){const el=$(id);el.scrollIntoView({behavior:motion()?"smooth":"instant",block:"start"});}
  function pulse(el){if(el&&typeof el.animate==="function"&&motion())el.animate([{transform:"translateY(2px)",opacity:.86},{transform:"translateY(0)",opacity:1}],{duration:235,easing:"cubic-bezier(.2,.8,.2,1)"});}
- function setMode(next,move=true){const old=mode;mode=next;document.body.setAttribute?.("data-mode",next);$("#workbench").hidden=next==="welcome";$("#catalog").hidden=next!=="manual";$("#navKit").hidden=next==="welcome";$("#editKit").hidden=next!=="guide";$("#simpleMode").setAttribute("aria-pressed",String(next==="guide"));$("#manualMode").setAttribute("aria-pressed",String(next==="manual"));$("#workLabel").textContent=next==="manual"?"Самостоятельный подбор":"Ваш набор";$("#workTitle").textContent=next==="manual"?"Выберите технику":"Интервью";$("#workLead").textContent=next==="manual"?"Выбирайте модели. Ваши даты и техника сохраняются при смене режима.":"Проверьте даты и скачайте список.";const panel=$("#kit"),total=$("#kitTotal"),main=$("#kit .kit-main");if(typeof panel.insertBefore==="function"){if(next==="manual")panel.insertBefore(total,main);else panel.append(total)}if(next==="manual"&&old!=="manual"){drawFilters()}if(move&&next!=="welcome"){if(next!==old)pulse($("#workbench"));show("#workbench");$("#workTitle").setAttribute("tabindex","-1");$("#workTitle").focus({preventScroll:true})}}
+ function renderHero(){
+   const example=M.defaultPeriod(now),preview=M.resolvePreset(example,now,bookings),a=preview.analysis;
+   $("#heroPeriod").textContent="Пример на "+fmtD(new Date(example.sd+"T12:00"))+", 10:00–18:00";
+   $("#heroTotal").textContent=money(a.total);
+   $("#heroSamples").innerHTML=M.slots.filter(x=>x.required).map(sl=>{
+     const p=M.index[preview.kit[sl.id]],caption=p.id==="canlens"?" · корпус не входит":p.id==="light"?" · пример":p.id==="tripod"?" · пример":"";
+     return '<figure><div class="hero-sample-image"><img src="assets/'+p.file+'.webp" width="120" height="96" alt="'+esc(p.picture)+'"></div><figcaption><small>'+sl.name+'</small><strong>'+esc(p.name)+'</strong>'+caption+'</figcaption></figure>';
+   }).join("");
+ }
+ function setMode(next,move=true){
+   const old=mode;mode=next;
+   if(next==="welcome")catalogOpen=false;
+   document.body.setAttribute("data-mode",next);
+   $("#workbench").hidden=next==="welcome";$("#catalog").hidden=next==="welcome"||!catalogOpen;$("#navKit").hidden=next==="welcome";
+   $("#editKit").hidden=next==="welcome";$("#editKit").textContent=catalogOpen?"К каталогу ↓":"Изменить состав";
+   $("#manualMode").textContent=catalogOpen?"К каталогу ↓":"Открыть каталог";
+   $("#simpleMode").hidden=next==="guide"&&!catalogOpen;
+   $("#workLabel").textContent=next==="manual"?"Ручной список":"Подборка 01";
+   $("#workTitle").textContent=next==="manual"?"Свой комплект":"Интервью";
+   $("#workLead").textContent=next==="manual"?"Ваш выбор оборудования. Проверьте совместимость и даты.":"Один список оборудования на нужные даты.";
+   if(next==="manual"&&old!=="manual")drawFilters();
+   if(move&&next!=="welcome"){show("#workbench");$("#workTitle").setAttribute("tabindex","-1");$("#workTitle").focus({preventScroll:true})}
+ }
+ function showCatalog(focus=true){catalogOpen=true;setMode(mode==="welcome"?"manual":mode,false);render();if(focus){show("#catalog");$("#catalogTitle").setAttribute("tabindex","-1");$("#catalogTitle").focus({preventScroll:true});}}
+ function hideCatalog(){catalogOpen=false;setMode(mode,false);show("#kit");$("#editKit").focus({preventScroll:true})}
+ function markManual(){if(mode==="guide")setMode("manual",false);}
+
  function focusRow(slot){const el=$("#row-"+slot+" .row-name")||$("#kitTitle");el.setAttribute("tabindex","-1");el.focus({preventScroll:true})}
  function focusButton(scope,action,key){return $(scope+" [data-action='"+action+"'][data-key='"+key+"']")?.focus({preventScroll:true})}
  function status(p,v,forKit=false){
@@ -59,7 +93,7 @@
   const other=p.slot==="camera"?M.index[kit.lens]:M.index[kit.camera];return other?"Крепление "+p.mount+" не совпадает с "+other.name+" ("+other.mount+").":"Крепление не совпадает.";
  }
  function altDate(a) {
-   if(!a.v.valid||!a.selected.length||a.needsKeyLight||a.selected.some(p=>!M.compatible(p,kit)))return null;
+   if(!a.v.valid||!a.selected.length||a.missing.length||a.needsKeyLight||a.selected.some(p=>!M.compatible(p,kit)))return null;
    const start=new Date(a.v.start),end=new Date(a.v.end);
    for(let i=1;i<30;i++){
      const sd=M.dayString(M.shift(start,i)),ed=M.dayString(M.shift(end,i)),p={sd,st:period.st,ed,et:period.et};
@@ -69,7 +103,7 @@
  }
  function drawPeriod(a) {
    const v=a.v,err=$("#periodError");err.hidden=v.valid;err.textContent=v.message||"";
-   $("#duration").textContent=v.valid?v.days+" "+dayWord(v.days):"Уточните время";
+   $("#duration").textContent=v.valid?durationText(v.days):"Уточните время";
    const short=d=>{const n=M.instant(d,"12:00");return Number.isFinite(n)?fmtD(new Date(n)):"?"};
    $("#periodShort").textContent=v.valid?(period.sd===period.ed?(short(period.sd)+" · "+period.st+"–"+period.et):(short(period.sd)+" "+period.st+" — "+short(period.ed)+" "+period.et)):"Проверьте даты получения и возврата";
    if(!v.valid&&mode!=="welcome")$("#periodEdit").open=true;
@@ -101,13 +135,17 @@
     const label=(bad||mode==="manual")?'<span class="availability '+st.class+'">'+st.label+'</span>':'';
     const actions=mode==="manual"?actionBtn("remove",s.id,"Убрать","text-button",'aria-label="Убрать '+esc(p.name)+'"'):'';
     const tools=mode==="manual"?'<div class="row-tools">'+actionBtn("options",s.id,showOptions?"Скрыть варианты":"Другие модели","text-button",'aria-expanded="'+showOptions+'"')+'</div>'+opts:'';
-    return '<article data-kit-row="'+s.id+'" id="row-'+s.id+'" class="kit-row selected-row'+(bad?" row-problem":"")+'"><div class="row-main"><img src="assets/'+p.file+'.webp" alt="" width="64" height="60"><div class="row-content"><p class="row-slot">'+s.name+'</p><p class="row-name">'+esc(p.name)+'</p>'+label+'</div><div class="row-end"><strong>'+money(p.price)+'</strong><small>за сутки</small>'+actions+'</div></div>'+(reason?'<p class="reason">'+esc(reason)+'</p>':"")+quick+tools+'</article>';
+    const note=p.id==="canlens"?"Корпус на фото не входит":p.id==="tripod"?"Фото-пример штатива":p.id==="light"?"2 софтбокса · фото-пример":"";
+    const rowPrice=a.v.valid?money(p.price*a.v.days):money(p.price);
+    const subPrice=a.v.valid&&a.v.days>1?money(p.price)+" / сут.":a.v.valid?"за период":"за сутки";
+    return '<article data-kit-row="'+s.id+'" id="row-'+s.id+'" class="kit-row selected-row'+(bad?" row-problem":"")+'"><div class="row-main"><img src="assets/'+p.file+'.webp" alt="" width="64" height="60"><div class="row-content"><p class="row-slot">'+s.name+'</p><p class="row-name">'+esc(p.name)+'</p>'+(note?'<p class="row-muted">'+esc(note)+'</p>':"")+label+'</div><div class="row-end"><strong>'+rowPrice+'</strong><small>'+subPrice+'</small>'+actions+'</div></div>'+(reason?'<p class="reason">'+esc(reason)+'</p>':"")+quick+tools+'</article>';
    }).join("");
  }
  function drawKit(a) {
   const n=a.selected.length,req=M.slots.filter(s=>s.required).length,filled=req-a.missing.length;
-  $("#navCount").textContent=$("#mobileCount").textContent=n;$("#mobileCart").hidden=!n||mode==="welcome";$("#mobileCart").setAttribute("href",mode==="guide"?"#kitTotal":"#kit");$("#mobileTotal").textContent=$("#total").textContent=money(a.total);
-  $("#progress").style.width=(filled/req*100)+"%";$("#progressLabel").textContent=!n?"Добавьте оборудование":filled===req?(n+" позиций в списке"):(filled+" из "+req+" основных позиций выбрано");
+  $("#navCount").textContent=$("#mobileCount").textContent=n;$("#mobileCart").hidden=!n||mode==="welcome";$("#mobileCart").setAttribute("href","#kitTotal");$("#mobileTotal").textContent=$("#total").textContent=money(a.total);
+  $("#progress").style.width=(filled/req*100)+"%";$("#progressLabel").textContent=!n?"Добавьте оборудование":filled===req?(n+" поз. в списке"):(filled+" из "+req+" основных позиций выбрано");
+  $("#simpleMode").hidden=mode==="guide"&&!catalogOpen&&M.sameKit(kit,M.resolvePreset(period,now,bookings).kit);
   const busy=a.selected.filter(p=>a.v.valid&&!a.states[p.id].availability.ok),mismatch=a.selected.filter(p=>!a.states[p.id].compatible);
   let info="",state="";
   if(!n)info="Добавьте готовый набор или соберите комплект из каталога.";
@@ -122,13 +160,13 @@
   const box=$("#kitRows");markup(box,'<div class="kit-alert '+state+'"><p>'+esc(info)+'</p>'+dateButton+'</div>'+previewRows(a),kitImages);
   $("#starterNote").hidden=!starterNote;$("#starterNote").textContent=starterNote;
   $("#clearKit").hidden=!n||mode!=="manual";$("#clearBox").hidden=!clearPending;
-  $("#kitSummary").textContent=a.v.valid?(n?a.v.days+" "+dayWord(a.v.days)+" · "+n+" поз. · условная сумма всех выбранных позиций":"За выбранный период; добавьте оборудование"):"Сумма появится после исправления дат";
+  $("#kitSummary").textContent=a.v.valid?(n?durationText(a.v.days)+" · "+n+" поз. · условная сумма":"За выбранный период; добавьте оборудование"):"Сумма появится после исправления дат";
   // Any nonempty valid draft can be exported, including clearly flagged conflicts/missing roles.
   $("#download").disabled=$("#copyKit").disabled=!(n&&a.v.valid);
   $("#download").textContent=a.ready?"Скачать комплект":"Скачать черновик";
   const warning=n&&a.v.valid&&!a.ready?(busy.length||mismatch.length||a.needsKeyLight?"Есть конфликт: это черновик, не готовый комплект.":"Не все основные позиции выбраны."):"";
   $("#kitTotalStatus").hidden=!warning;$("#kitTotalStatus").textContent=warning;
-  const mobileIssue=n&&!a.v.valid?"Проверьте даты":busy.length||mismatch.length||a.needsKeyLight?"Есть конфликт":"";
+  const mobileIssue=n&&!a.v.valid?"Проверьте даты":busy.length||mismatch.length||a.needsKeyLight?"Есть конфликт":n&&a.missing.length?"Неполный набор":"";
   $("#mobileAlert").hidden=!mobileIssue;$("#mobileAlert").textContent=mobileIssue;$("#mobileCart").classList.toggle("needs-attention",!!mobileIssue);$("#mobileCart").setAttribute("aria-label","Мой комплект: "+n+" поз.; "+money(a.total)+(mobileIssue?"; "+mobileIssue:""));reserveDockSpace();
   save();
  }
@@ -141,41 +179,57 @@
   $("#count").textContent="Показано "+items.length+" из "+M.products.length;
   const cardMarkup=items.length?items.map(p=>{
     const st=status(p,a.v),active=kit[p.slot]===p.id,rep=!!kit[p.slot]&&!active;
-    const sub=active?"В комплекте":rep?"Заменить "+slotObject[p.slot]:"В комплект";
+    const sub=active?"Убрать":rep?"Заменить "+slotObject[p.slot]:"Добавить";
     let caption=p.id==="canlens"?"На камере · корпус не входит":p.id==="tripod"?"Пример штатива · модель головки уточнить":p.id==="light"?"Пример двух софтбоксов":"";
-    return '<article data-card="'+p.id+'" class="product '+(active?"product-active":"")+'"><div class="product-photo"><img src="assets/'+p.file+'.webp" alt="'+esc(p.picture)+'" width="480" height="300" loading="eager">'+(caption?'<small class="photo-caption">'+esc(caption)+'</small>':"")+'</div><div class="product-body"><p class="product-tag">'+esc(p.tag)+'</p><h3>'+esc(p.name)+'</h3><p class="availability '+st.class+'">'+st.label+'</p><div class="product-bottom"><div class="price"><strong>'+money(p.price)+'</strong><span> за 24 ч</span></div>'+actionBtn("add",p.id,sub,active?"button added":"button card-add",'aria-label="'+(active?"Убрать ":rep?"Заменить на ":"Добавить ")+esc(p.name)+'" aria-pressed="'+active+'"')+'</div><details data-details="'+p.id+'" '+(openDetails.has(p.id)?"open":"")+'><summary>Что входит</summary><p>'+esc(p.description)+'</p></details></div></article>';
+    return '<article data-card="'+p.id+'" class="product '+(active?"product-active":"")+'"><div class="product-photo"><img src="assets/'+p.file+'.webp" alt="'+esc(p.picture)+'" width="480" height="300" loading="lazy">'+(caption?'<small class="photo-caption">'+esc(caption)+'</small>':"")+'</div><div class="product-body"><p class="product-tag">'+esc(p.tag)+'</p><h3>'+esc(p.name)+'</h3><p class="availability '+st.class+'">'+st.label+'</p><div class="product-bottom"><div class="price"><strong>'+money(p.price)+'</strong><span> за 24 ч</span></div>'+actionBtn("add",p.id,sub,active?"button added":"button card-add",'aria-label="'+(active?"Убрать ":rep?"Заменить на ":"Добавить ")+esc(p.name)+'" aria-pressed="'+active+'"')+'</div><details data-details="'+p.id+'" '+(openDetails.has(p.id)?"open":"")+'><summary>Что входит</summary><p>'+esc(p.description)+'</p></details></div></article>';
   }).join(""):'<div class="no-results"><h3>Ничего не найдено</h3><p>Попробуйте другую модель, категорию или период.</p><button type="button" class="button secondary" id="resetFilters">Сбросить фильтры</button></div>';
   markup($("#productGrid"),cardMarkup,catalogImages);
   $$("details[data-details]").forEach(d=>d.addEventListener("toggle",()=>d.open?openDetails.add(d.dataset.details):openDetails.delete(d.dataset.details)));
  }
  function render({catalog=true,period:truePeriod=true}={}){
-   const a=view();if(truePeriod)drawPeriod(a);drawKit(a);if(catalog)drawCatalog(a);return a;
+   const a=view();if(truePeriod)drawPeriod(a);drawKit(a);if(catalog&&catalogOpen)drawCatalog(a);lastRenderedValid=a.v.valid;return a;
  }
  function changed(msg,note=""){
    starterNote=note;clearPending=false;$("#saveStatus").textContent="";$("#copyFallback").hidden=true;render();if(msg)announce(msg);
  }
- function pick(p){kit={...kit,[p.slot]:p.id};changed(p.name+" в комплекте.");pulse($("#row-"+p.slot));pulse($("#productGrid [data-card=\""+p.id+"\"]"));pulse($("#total"));}
- function browse(s){setMode("manual",false);category=s;term="";only=false;$("#search").value="";$("#onlyAvailable").checked=false;drawFilters();render();show("#catalog");focusButton("#filters","filter",s);}
- function applyKit(){
-   const had=M.cleanKit(kit),v=M.validate(period,new Date()),replaced=[];
-   kit={...M.starter,...had};
-   if(!had.camera&&had.lens&&M.index[kit.lens].mount==="RF")kit.camera="canon";
-   if(kit.camera==="canon"&&!M.compatible(M.index[kit.lens],kit)&&!had.lens)kit.lens="canlens";
-   // Only fill newly chosen positions: never silently overwrite a user's existing item.
-   for(const slot of M.slots.filter(x=>x.required)){
-     if(had[slot.id])continue;
-     let p=M.index[kit[slot.id]];
-     if(v.valid&&!M.availability(p,v,bookings).ok){
-       const alt=M.alternatives(slot.id,kit,v,bookings).find(x=>x.available.ok&&x.compatible&&x.p.id!=="light2");
-       if(alt){kit[slot.id]=alt.p.id;replaced.push(p.name+" занят по тестовому календарю; вместо него "+alt.p.name+"."+(p.id==="zoomlens"&&alt.p.id==="prime"?" Фикс 50 мм — без зума.":""));}
-     }
-   }
-   setMode("guide",false);changed("Готовый набор выбран.",replaced.join(" "));
-   setMode("guide",true);pulse($("#kit"));
+ function pick(p){markManual();kit={...kit,[p.slot]:p.id};changed(p.name+" добавлено в комплект.");pulse($("#row-"+p.slot));pulse($("#productGrid [data-card=\""+p.id+"\"]"));pulse($("#total"));}
+ function browse(s){category=s;term="";only=false;$("#search").value="";$("#onlyAvailable").checked=false;drawFilters();showCatalog(false);show("#catalog");focusButton("#filters","filter",s);}
+ function presetMessage(plan){
+   if(!plan.analysis.v.valid)return "Комплект не проверен: уточните период.";
+   if(!plan.analysis.ready)return "Подборка не полностью доступна по тестовым данным. Проверьте отмеченные позиции.";
+   return "Подборка «Интервью» выбрана для этих дат.";
  }
- function manual(move=true){setMode("manual",false);render();setMode("manual",move);if(move)pulse($("#catalog"));}
- $("#starter").addEventListener("click",applyKit);
- $("#simpleMode").onclick=applyKit;$("#manualMode").onclick=()=>manual();$("#manualStart").onclick=()=>manual();$("#editKit").onclick=()=>manual();
+ function applyPlanned(plan){
+   kit={...plan.kit};catalogOpen=false;expanded.clear();pendingPreset=null;
+   const note=plan.replacements.map(({from,to})=>from.name+" → "+to.name+(to.id==="prime"?" (фикс 50 мм, без зума)":to.id==="zoom"?" (запись отдельно)":"")+".").join(" ");
+   setMode("guide",false);changed(presetMessage(plan),note?(note+" Замены подобраны по тестовому календарю."):"");setMode("guide",true);
+ }
+ function paintPresetDialog(plan){
+   $("#presetChanges").innerHTML=plan.changes.map(({slot,from,to})=>'<li><strong>'+esc(slot.name)+'</strong><span>'+esc(from?from.name:"Не выбрано")+' → '+esc(to?to.name:"Будет убрано")+'</span></li>').join("");
+   $("#presetState").textContent=(!plan.analysis.v.valid?"Даты пока не проверены.":plan.analysis.ready?"После восстановления набор будет совместим и доступен по тестовому календарю.":"После восстановления часть позиций может остаться недоступной по тестовым данным.")+(plan.analysis.v.valid?" Ориентир: "+money(plan.analysis.total)+".":"");
+ }
+ function requestPreset(e){
+   const plan=M.planPreset(kit,period,refreshClock(),bookings);
+   if(!plan.needsConsent){applyPlanned(plan);return}
+   pendingPreset=plan;presetReturnFocus=e?.currentTarget||document.activeElement;paintPresetDialog(plan);
+   $("#presetDialog").showModal();$("#presetKeep").focus();
+ }
+ function keepPreset(){
+   $("#presetDialog").close();pendingPreset=null;
+   setMode("manual",false);changed("Ваш состав и даты сохранены.");
+   if(presetReturnFocus?.isConnected&&!presetReturnFocus.hidden)presetReturnFocus.focus({preventScroll:true});
+   else {show("#workbench");$("#workTitle").setAttribute("tabindex","-1");$("#workTitle").focus({preventScroll:true})}
+ }
+ $("#presetKeep").onclick=keepPreset;
+ $("#presetDialog").addEventListener("cancel",e=>{e.preventDefault();keepPreset()});
+ $("#presetRestore").onclick=()=>{
+   const fresh=M.planPreset(kit,period,refreshClock(),bookings);
+   if(!pendingPreset||!M.sameKit(fresh.kit,pendingPreset.kit)){pendingPreset=fresh;paintPresetDialog(fresh);return}
+   $("#presetDialog").close();applyPlanned(fresh);
+ };
+ $("#starter").addEventListener("click",requestPreset);$("#simpleMode").onclick=requestPreset;
+ $("#manualMode").onclick=()=>showCatalog();$("#manualStart").onclick=()=>showCatalog();$("#editKit").onclick=()=>showCatalog();$("#hideCatalog").onclick=hideCatalog;
+
  $("#datesDone").onclick=()=>{$("#periodEdit").open=false;$("#periodEdit summary").focus({preventScroll:true})};
  $("#tomorrow").onclick=()=>{setPeriod(M.defaultPeriod(new Date()));changed("Период: завтра, с 10 до 18.")};
  for(const k of dateFields){const el=$("#"+k);const update=()=>{if(period[k]===el.value)return;period[k]=el.value;changed("Период обновлён.");};el.addEventListener("input",update);el.addEventListener("change",update);}
@@ -185,13 +239,13 @@
  $("#productGrid").addEventListener("click",e=>{
   const b=e.target.closest("[data-action=add]");if(e.target.id==="resetFilters"){category="all";term="";only=false;$("#search").value="";$("#onlyAvailable").checked=false;drawFilters();drawCatalog(view());$("#search").focus();return}
   if(!b)return;const p=M.index[b.dataset.key];if(!p)return;
-  if(kit[p.slot]===p.id){delete kit[p.slot];changed("Позиция убрана: "+p.name+".");pulse($("#total"))}else pick(p);
+  if(kit[p.slot]===p.id){markManual();delete kit[p.slot];changed("Позиция убрана: "+p.name+".");pulse($("#total"))}else pick(p);
   // Selected state is visible in the card without moving catalogue scroll.
   focusButton("#productGrid","add",p.id);
  });
  $("#kitRows").addEventListener("click",e=>{
    const b=e.target.closest("[data-action]");if(!b)return;const key=b.dataset.key,action=b.dataset.action;
-   if(action==="remove"){delete kit[key];expanded.delete(key);changed("Позиция убрана.");focusRow(key);pulse($("#total"))}
+   if(action==="remove"){markManual();delete kit[key];expanded.delete(key);changed("Позиция убрана.");focusRow(key);pulse($("#total"))}
    if(action==="browse"){browse(key)}
    if(action==="replace"){let p=M.index[key];if(!p)return;expanded.delete(p.slot);pick(p);focusRow(p.slot)}
    if(action==="options"){expanded.has(key)?expanded.delete(key):expanded.add(key);drawKit(view());focusButton("#kitRows","options",key)}
@@ -201,10 +255,10 @@
  $("#clearCancel").onclick=()=>{clearPending=false;$("#clearBox").hidden=true;$("#clearKit").focus()};
  $("#clearConfirm").onclick=()=>{kit={};expanded.clear();changed("Комплект очищен.");$("#kitTitle").setAttribute("tabindex","-1");$("#kitTitle").focus({preventScroll:true})};
  function textDraft(){
-   const a=view();if(!a.v.valid||!a.selected.length)return "";
+   const a=view();if(!a.v.valid||!a.selected.length){render();return "";}
    const lines=["СМЕНА — ЧЕРНОВИК КОМПЛЕКТА (демонстрация)","",
     "Получение: "+period.sd+" "+period.st,"Возврат: "+period.ed+" "+period.et+" (местное время)",
-    "Тарифный период: "+a.v.days+" "+dayWord(a.v.days),"",...a.selected.map(p=>{
+    "Тарифный период: "+perDayText(a.v.days),"",...a.selected.map(p=>{
       const st=status(p,a.v),warnings=[];
       if(!st.a.ok)warnings.push("ЗАНЯТО по тестовым записям");
       if(!st.compatible)warnings.push("НЕ СОВПАДАЕТ КРЕПЛЕНИЕ");
@@ -216,8 +270,11 @@
     "Никакое обращение, бронь или оплата не отправлены. Наличие и все подключения подтвердить у выбранного проката."];
    return lines.join("\n");
  }
- $("#download").onclick=()=>{const t=textDraft();if(!t)return;const u=URL.createObjectURL(new Blob(["\uFEFF"+t],{type:"text/plain;charset=utf-8"})),l=document.createElement("a");l.href=u;l.download="smena-komplekt.txt";document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);$("#saveStatus").textContent="Файл подготовлен. Вы можете сами отправить его выбранному прокату."};
+ $("#download").onclick=()=>{const t=textDraft();if(!t)return;const u=URL.createObjectURL(new Blob(["\uFEFF"+t],{type:"text/plain;charset=utf-8"})),l=document.createElement("a");l.href=u;l.download=view().ready?"smena-komplekt.txt":"smena-chernovik.txt";document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);$("#saveStatus").textContent="Файл подготовлен. Вы можете сами отправить его выбранному прокату."};
  $("#copyKit").onclick=async()=>{const t=textDraft();if(!t)return;const el=$("#copyFallback");el.hidden=false;el.value=t;el.focus();el.select();try{await navigator.clipboard.writeText(t);$("#saveStatus").textContent="Текст подготовлен. Если не скопировался, скопируйте выделенный список."}catch{$("#saveStatus").textContent="Скопируйте выделенный текст вручную."}};
  $$('a[href^="#"]').forEach(el=>el.addEventListener("click",e=>{const target=el.getAttribute("href");if(!$(target))return;e.preventDefault();show(target);history.replaceState(null,"",target);const h=$(target+" h2")||$(target+" h1")||$(target);if(h){h.setAttribute("tabindex","-1");h.focus({preventScroll:true})}}));
- setMode(mode,false);drawFilters();render();
+ renderHero();setMode(mode,false);drawFilters();render();
+ function checkCalendar(){const beforeDay=M.dayString(now);const a=view();if(M.dayString(now)!==beforeDay){renderHero();render();}else if(a.v.valid!==lastRenderedValid){changed("Проверьте выбранные даты.");}}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkCalendar()});
+ window.setInterval(checkCalendar,30000);
 })();
